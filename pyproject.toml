@@ -1,0 +1,28 @@
+[project]
+name = "aegis-backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "alembic>=1.18.4",
+    "asyncpg>=0.31.0",
+    "email-validator>=2.3.0",
+    "fastapi[all]>=0.129.0",
+    "passlib[bcrypt]>=1.7.4",
+    "psycopg2-binary>=2.9.11",
+    "pwdlib[argon2]>=0.3.0",
+    "pydantic>=2.12.5",
+    "pydantic-settings>=2.12.0",
+    "pyjwt>=2.11.0",
+    "python-multipart>=0.0.22",
+    "sentry-sdk>=2.52.0",
+    "sqlmodel>=0.0.33",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.0.2",
+    "ruff>=0.15.1",
+]
