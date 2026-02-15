@@ -1,68 +1,65 @@
 import uuid
-from typing import Any
+from typing import Any, Optional
 
-from sqlmodel import Session, select
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession 
 
 from app.core.security import get_password_hash, verify_password
-from app.models import Item, ItemCreate, User, UserCreate, UserUpdate
+from app.models import User, UserCreate, UserUpdate, Grievance, GrievanceCreate, RoleEnum
 
+# --- User CRUD ---
+async def get_user_by_email(*, session: AsyncSession, email: str) -> User | None:
+    statement = select(User).where(User.email == email)
+    result = await session.exec(statement)
+    return result.first()
 
-def create_user(*, session: Session, user_create: UserCreate) -> User:
+async def create_user(*, session: AsyncSession, user_create: UserCreate) -> User:
     db_obj = User.model_validate(
-        user_create, update={"hashed_password": get_password_hash(user_create.password)}
+        user_create, 
+        update={"hashed_password": get_password_hash(user_create.password)}
     )
     session.add(db_obj)
-    session.commit()
-    session.refresh(db_obj)
+    await session.commit()
+    await session.refresh(db_obj)
     return db_obj
 
-
-def update_user(*, session: Session, db_user: User, user_in: UserUpdate) -> Any:
+async def update_user(*, session: AsyncSession, db_user: User, user_in: UserUpdate) -> User:
     user_data = user_in.model_dump(exclude_unset=True)
     extra_data = {}
     if "password" in user_data:
         password = user_data["password"]
         hashed_password = get_password_hash(password)
         extra_data["hashed_password"] = hashed_password
+    
     db_user.sqlmodel_update(user_data, update=extra_data)
     session.add(db_user)
-    session.commit()
-    session.refresh(db_user)
+    await session.commit()
+    await session.refresh(db_user)
     return db_user
 
-
-def get_user_by_email(*, session: Session, email: str) -> User | None:
-    statement = select(User).where(User.email == email)
-    session_user = session.exec(statement).first()
-    return session_user
-
-
-# Dummy hash to use for timing attack prevention when user is not found
-# This is an Argon2 hash of a random password, used to ensure constant-time comparison
-DUMMY_HASH = "$argon2id$v=19$m=65536,t=3,p=4$MjQyZWE1MzBjYjJlZTI0Yw$YTU4NGM5ZTZmYjE2NzZlZjY0ZWY3ZGRkY2U2OWFjNjk"
-
-
-def authenticate(*, session: Session, email: str, password: str) -> User | None:
-    db_user = get_user_by_email(session=session, email=email)
+async def authenticate(*, session: AsyncSession, email: str, password: str) -> User | None:
+    db_user = await get_user_by_email(session=session, email=email)
     if not db_user:
-        # Prevent timing attacks by running password verification even when user doesn't exist
-        # This ensures the response time is similar whether or not the email exists
-        verify_password(password, DUMMY_HASH)
+        # Dummy verification to prevent timing attacks
+        verify_password(password, "dummy_hash") 
         return None
-    verified, updated_password_hash = verify_password(password, db_user.hashed_password)
-    if not verified:
+    if not verify_password(password, db_user.hashed_password):
         return None
-    if updated_password_hash:
-        db_user.hashed_password = updated_password_hash
-        session.add(db_user)
-        session.commit()
-        session.refresh(db_user)
     return db_user
 
+# --- Pillar II: Grievance CRUD ---
+async def create_grievance(*, session: AsyncSession, grievance_in: GrievanceCreate, submitter_id: uuid.UUID | None) -> Grievance:
+    # Logic: if anonymous, submitter_id might be None or hashed (as per PDF)
+    db_grievance = Grievance.model_validate(
+        grievance_in, 
+        update={"submitter_id": submitter_id}
+    )
+    session.add(db_grievance)
+    await session.commit()
+    await session.refresh(db_grievance)
+    return db_grievance
 
-def create_item(*, session: Session, item_in: ItemCreate, owner_id: uuid.UUID) -> Item:
-    db_item = Item.model_validate(item_in, update={"owner_id": owner_id})
-    session.add(db_item)
-    session.commit()
-    session.refresh(db_item)
-    return db_item
+async def get_grievances(*, session: AsyncSession, skip: int = 0, limit: int = 100) -> list[Grievance]:
+    statement = select(Grievance).offset(skip).limit(limit).order_by(Grievance.created_at.desc())
+    result = await session.exec(statement)
+    return result.all()
